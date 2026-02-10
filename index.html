@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Really Hungry Snake</title>
+  <style>
+    body { margin: 0; background: #111; display: flex; justify-content: center; align-items: center; height: 100vh; }
+    canvas { background: #222; border: 2px solid #fff; touch-action: none; }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas" width="800" height="500"></canvas>
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    // Player snake
+    let snake = [{x: 400, y: 250}];
+    let snakeLength = 10;
+    let score = 0;
+    let playerName = "You";
+    let angle = 0;
+    let speed = 2;
+    let boostActive = false;
+
+    // Bots
+    const bots = [];
+    const botCount = 5;
+    const botNames = ["Alpha","Beta","Gamma","Delta","Omega","Zeta","Kappa","Sigma","Rho","Theta"];
+
+    function spawnBot() {
+      return {
+        body: [{x: Math.random()*canvas.width, y: Math.random()*canvas.height}],
+        length: 10,
+        angle: Math.random()*Math.PI*2,
+        speed: 1.5,
+        color: ["cyan","yellow","orange","pink","purple"][Math.floor(Math.random()*5)],
+        name: botNames[Math.floor(Math.random()*botNames.length)],
+        score: 0
+      };
+    }
+    for (let i = 0; i < botCount; i++) bots.push(spawnBot());
+
+    // Foods
+    const foods = [];
+    const maxFoods = 30;
+    function spawnFood() {
+      while (foods.length < maxFoods) {
+        foods.push({x: Math.random()*canvas.width, y: Math.random()*canvas.height});
+      }
+    }
+
+    function moveSnake(snakeArr, length, angle, speed) {
+      const head = snakeArr[0];
+      const newHead = {
+        x: head.x + Math.cos(angle) * speed,
+        y: head.y + Math.sin(angle) * speed
+      };
+      snakeArr.unshift(newHead);
+      while (snakeArr.length > length) snakeArr.pop();
+      return newHead;
+    }
+
+    function checkCollision(head, snakeArr) {
+      return snakeArr.some((seg, idx) => idx !== 0 && Math.hypot(head.x - seg.x, head.y - seg.y) < 8);
+    }
+
+    function gameLoop() {
+      // Player always moves forward
+      const newHead = moveSnake(snake, snakeLength, angle, boostActive ? speed*2 : speed);
+
+      // Eat food
+      foods.forEach((f, i) => {
+        if (Math.hypot(newHead.x - f.x, newHead.y - f.y) < 10) {
+          score++;
+          snakeLength += 5;
+          foods.splice(i, 1);
+        }
+      });
+
+      if (boostActive) snakeLength = Math.max(5, snakeLength - 0.05);
+
+      // Bots movement
+      bots.forEach((bot, idx) => {
+        const head = bot.body[0];
+        // steer toward nearest food
+        let nearestFood = foods.reduce((closest, f) => {
+          let d = Math.hypot(head.x - f.x, head.y - f.y);
+          return d < closest.dist ? {food: f, dist: d} : closest;
+        }, {food:null, dist:Infinity});
+        if (nearestFood.food && nearestFood.dist < 150) {
+          bot.angle = Math.atan2(nearestFood.food.y - head.y, nearestFood.food.x - head.x);
+        }
+        const newHead = moveSnake(bot.body, bot.length, bot.angle, bot.speed);
+
+        foods.forEach((f, i) => {
+          if (Math.hypot(newHead.x - f.x, newHead.y - f.y) < 10) {
+            bot.length += 5;
+            bot.score++;
+            foods.splice(i, 1);
+          }
+        });
+
+        if (newHead.x < 0 || newHead.y < 0 || newHead.x > canvas.width || newHead.y > canvas.height) {
+          bots[idx] = spawnBot();
+        }
+      });
+
+      // Collision checks
+      bots.forEach((bot, idx) => {
+        const botHead = bot.body[0];
+        const playerHead = snake[0];
+        if (Math.hypot(playerHead.x - botHead.x, playerHead.y - botHead.y) < 12 ||
+            checkCollision(playerHead, bot.body)) {
+          alert("Game Over! Final Score: " + score);
+          snake = [{x: 400, y: 250}];
+          snakeLength = 10;
+          score = 0;
+          foods.length = 0;
+          spawnFood();
+        }
+        if (checkCollision(botHead, snake)) {
+          bots[idx] = spawnBot();
+        }
+      });
+
+      for (let i=0;i<bots.length;i++) {
+        for (let j=i+1;j<bots.length;j++) {
+          const h1 = bots[i].body[0];
+          const h2 = bots[j].body[0];
+          if (Math.hypot(h1.x - h2.x, h1.y - h2.y) < 12 ||
+              checkCollision(h1, bots[j].body) ||
+              checkCollision(h2, bots[i].body)) {
+            bots[i] = spawnBot();
+            bots[j] = spawnBot();
+          }
+        }
+      }
+
+      spawnFood();
+
+      // Draw
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+
+      ctx.fillStyle="red";
+      foods.forEach(f=>{
+        ctx.beginPath();
+        ctx.arc(f.x,f.y,6,0,Math.PI*2);
+        ctx.fill();
+      });
+
+      ctx.fillStyle="lime";
+      snake.forEach(seg=>{
+        ctx.beginPath();
+        ctx.arc(seg.x,seg.y,8,0,Math.PI*2);
+        ctx.fill();
+      });
+      ctx.fillStyle="white";
+      ctx.fillText(playerName,snake[0].x+10,snake[0].y);
+
+      bots.forEach(bot=>{
+        ctx.fillStyle=bot.color;
+        bot.body.forEach(seg=>{
+          ctx.beginPath();
+          ctx.arc(seg.x,seg.y,8,0,Math.PI*2);
+          ctx.fill();
+        });
+        ctx.fillStyle="white";
+        ctx.fillText(bot.name,bot.body[0].x+10,bot.body[0].y);
+      });
+
+      ctx.fillStyle="white";
+      ctx.font="16px Arial";
+      ctx.fillText("You: "+score,10,20);
+      bots.forEach((bot,i)=>{
+        ctx.fillText(bot.name+": "+bot.score,10,40+i*20);
+      });
+    }
+
+    // Steering controls
+    canvas.addEventListener("mousemove", e=>{
+      const rect=canvas.getBoundingClientRect();
+      const mx=e.clientX-rect.left;
+      const my=e.clientY-rect.top;
+      const head=snake[0];
+      angle=Math.atan2(my-head.y,mx-head.x);
+    });
+    canvas.addEventListener("touchmove", e=>{
+      const rect=canvas.getBoundingClientRect();
+      const touch=e.touches[0];
+      const mx=touch.clientX-rect.left;
+      const my=touch.clientY-rect.top;
+      const head=snake[0];
+      angle=Math.atan2(my-head.y,mx-head.x);
+    });
+
+    canvas.addEventListener("dblclick",()=>{
+      boostActive=true;
+      setTimeout(()=>boostActive=false,1500);
+    });
+
+    spawnFood();
+    setInterval(gameLoop,30);
+  </script>
+</body>
+</html>
